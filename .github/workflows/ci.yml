@@ -30,6 +30,6 @@ jobs:
 
       # The tools come from mise.toml and mise.lock (core ADR-0043), the same
       # set a developer gets from `mise install`.
-      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
 
       - run: make ci
