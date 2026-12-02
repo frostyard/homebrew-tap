@@ -126,20 +126,20 @@ Checked 2026-12-02 (agent role, `git tag -l`, the GitHub releases API,
 [`brew-tarball.yml`](.github/workflows/brew-tarball.yml), the casks and
 [`docs/design/overview.md`](docs/design/overview.md)):
 
-- **The tap's own releases are the Homebrew tarball.** The scheduled or
-  manually dispatched run of [`brew-tarball.yml`](.github/workflows/brew-tarball.yml)
-  creates a release tagged `homebrew-YYYY-MM-DD-HH-MM-SS` from `date -u
-  +%Y-%m-%d-%H-%M-%S`, and uploads the `arm64` and `amd64` `.tar.zst`
-  tarballs with sha1, sha256 and sha512 sums. It runs on the schedule
-  `0 1 * * TUE` (Tuesday 01:00 UTC) and on `workflow_dispatch`. Recent
-  releases are weekly dated tags, such as `homebrew-2026-12-01-16-49-40`.
+- **The tap's own releases are the Homebrew tarball.** The workflow creates
+  the tag and release `homebrew-YYYY-MM-DD-HH-MM-SS` from `date -u
+  +%Y-%m-%d-%H-%M-%S` on the schedule `0 1 * * TUE` (Tuesday 01:00 UTC), or
+  when an authorized maintainer manually dispatches it. The release uploads
+  the `arm64` and `amd64` `.tar.zst` tarballs with sha1, sha256 and sha512
+  sums. Recent releases are weekly dated tags, such as
+  `homebrew-2026-12-01-16-49-40`.
 - **A pull request that changes that workflow tests the build only.** It runs
   the same matrix and uploads job artifacts, but the release steps are skipped
   for a pull request (`if: github.event_name != 'pull_request'`), so it opens
   no tag, release or release asset.
-- **Who tags and releases:** a person. An agent never creates a tag or
-  release, starts the tarball workflow by hand, or uploads an artifact. The
-  weekly run is repository automation, and a person may also dispatch it.
+- **Agent authorization (standing rule):** agents never tag, release,
+  manually dispatch this workflow, or attach release assets. A person does.
+  This rule holds apart from the workflow behavior above.
 - **The casks track upstream releases.** [`Casks/chairlift.rb`](Casks/chairlift.rb)
   names the version, release asset and sha256 of a `frostyard/chairlift`
   release; `bump.yml` updates it. [`Casks/nsl.rb`](Casks/nsl.rb) is generated
