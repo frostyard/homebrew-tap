@@ -161,14 +161,15 @@ it has no formula, so no bottle to pull.
 `workflow_dispatch` started by hand by an authorized maintainer (a person;
 agents never dispatch it, tag, release or upload, see
 [AGENTS.md](../../AGENTS.md)), on a pull request that changes the workflow
-itself, and on the schedule `0 1 * * TUE`. The cron names the earliest
-start, each Tuesday at 01:00 UTC; a scheduled run can start later. The
-workflow is the actor for the automated steps: the `create_release` job
-opens a release with the tag `homebrew-<date>` and makes it the latest,
-where `<date>` is the UTC timestamp the job computes with `date -u
-+%Y-%m-%d-%H-%M-%S` at the run's actual start, not the scheduled time. A
-tag alone therefore does not show which trigger ran; `gh run list
---workflow=brew-tarball.yml` names each run's event and start time. The
+itself, and on the schedule `0 1 * * TUE`. The cron names the intended time,
+each Tuesday at 01:00 UTC, without promising exact execution; a scheduled
+run can start later. The workflow is the actor for the automated steps: the
+`create_release` job opens a release with the tag `homebrew-<date>` and
+makes it the latest, where `<date>` is the UTC timestamp captured when the
+job's `Get current date` step runs `date -u +%Y-%m-%d-%H-%M-%S`, not the
+scheduled time. A tag alone therefore does not show which trigger ran; a
+bounded query of the workflow's runs names each run's event and
+`run_started_at` (the commands are in [AGENTS.md](../../AGENTS.md)). The
 `push_tarballs` job runs for `arm64` and `amd64` on `ubuntu-24.04` and
 `ubuntu-24.04-arm`. It runs a `cgr.dev/chainguard/wolfi-base` container with
 `podman`, installs `curl`, `git`, `zstd`, `posix-libc-utils`, `uutils`,

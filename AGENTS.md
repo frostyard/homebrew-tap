@@ -133,29 +133,33 @@ of `main`:
 git tag --list 'homebrew-*'
 gh api 'repos/frostyard/homebrew-tap/releases?per_page=5' \
   --jq '.[] | [.tag_name, .published_at] | @tsv'
-gh run list --workflow=brew-tarball.yml --repo frostyard/homebrew-tap \
-  --limit 10 --json event,createdAt,headBranch
+gh api 'repos/frostyard/homebrew-tap/actions/workflows/brew-tarball.yml/runs?per_page=10' \
+  --jq '.workflow_runs[] | [.event, .run_started_at] | @tsv'
+# One run's stamp, step by step (run id from the query above):
+gh api repos/frostyard/homebrew-tap/actions/runs/<run-id>/jobs \
+  --jq '.jobs[] | select(.name == "Create Release") | .steps[]
+        | select(.name == "Get current date") | .started_at'
 ```
 
 - **The tap's own releases are the Homebrew tarball, and the workflow is
   the actor.** On the schedule `0 1 * * TUE` or on a manual dispatch, the
   workflow itself creates the tag and release `homebrew-YYYY-MM-DD-HH-MM-SS`
   and uploads the `arm64` and `amd64` `.tar.zst` tarballs with sha1, sha256
-  and sha512 sums. The cron names the earliest start, Tuesday 01:00 UTC; a
-  scheduled run can start later, and the tag timestamp is the UTC time the
-  `Create Release` job computes with `date -u +%Y-%m-%d-%H-%M-%S` at that
-  actual start, not the scheduled time. So a tag can read hours past 01:00,
-  such as `homebrew-2026-12-01-16-49-40`. A tag alone does not show which
-  trigger ran; `gh run list --workflow=brew-tarball.yml` names each run's
-  event and start time. A manual dispatch is reserved for authorized
+  and sha512 sums. The cron names the intended time, Tuesday 01:00 UTC, and
+  does not promise exact execution: a scheduled run can start later. The tag
+  timestamp is captured when the `Get current date` step runs `date -u
+  +%Y-%m-%d-%H-%M-%S` in the `Create Release` job, so a tag can read hours
+  past 01:00, such as `homebrew-2026-12-01-16-49-40`: that run started at
+  16:49:36 UTC and the step stamped 16:49:40. A tag alone does not show
+  which trigger ran; the queries above print each run's event and
+  `run_started_at`. A manual dispatch is reserved for authorized
   maintainers: the people permitted to start the workflow by hand.
 - **A pull request that changes that workflow tests the build only.** It runs
   the same matrix and uploads job artifacts, but the release steps are skipped
   for a pull request (`if: github.event_name != 'pull_request'`), so it opens
   no tag, release or release asset.
 - **Agent authorization (standing rule):** agents never tag, release,
-  manually dispatch this workflow, or attach release assets. A person does:
-  only an authorized maintainer may dispatch it by hand. This rule holds
+  manually dispatch this workflow, or attach release assets. This rule holds
   apart from the workflow behavior above.
 - **The casks track upstream releases.** [`Casks/chairlift.rb`](Casks/chairlift.rb)
   names the version, release asset and sha256 of a `frostyard/chairlift`
