@@ -14,7 +14,7 @@ or another Linux host, and want 1 command to install an application.
 
 | Item | What it is | Where it comes from |
 | --- | --- | --- |
-| `chairlift` cask | A system management tool for bootc-based installations | The release of [`frostyard/chairlift`](https://github.com/frostyard/chairlift). [`.github/workflows/bump.yml`](.github/workflows/bump.yml) updates the cask each day. |
+| `chairlift` cask | A system management tool for bootc-based installations | The release of [`frostyard/chairlift`](https://github.com/frostyard/chairlift). A daily run of [`.github/workflows/bump.yml`](.github/workflows/bump.yml) opens an update pull request when the cask is stale; a maintainer merges it. |
 | `nsl` cask | Development machines on atomic hosts | GoReleaser in [`frostyard/nsl`](https://github.com/frostyard/nsl) writes `Casks/nsl.rb` on a release. |
 | Homebrew tarball | A Homebrew installation that a Snow Linux image unpacks | [`.github/workflows/brew-tarball.yml`](.github/workflows/brew-tarball.yml) builds it each Tuesday and uploads it to a GitHub release. |
 
