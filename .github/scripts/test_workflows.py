@@ -255,6 +255,19 @@ class BrewTarballWorkflowTests(unittest.TestCase):
         )
 
 
+class BrewTestBotWorkflowTests(unittest.TestCase):
+    def test_test_bot_does_not_upload_artifacts(self):
+        workflow = Path(__file__).resolve().parent.parent / "workflows" / "tests.yml"
+        lines = job_lines(workflow.read_text(encoding="utf-8"), "test-bot")
+
+        self.assertTrue(lines, "missing test-bot job")
+        self.assertNotIn(
+            "actions/upload-artifact@",
+            "\n".join(lines).lower(),
+            "test-bot must not upload bottle artifacts: the tap has no formulae",
+        )
+
+
 class BumpPullRequestChecksTests(unittest.TestCase):
     """A pull request from bump.yml gets its checks from a dispatch (issue #42)."""
 
