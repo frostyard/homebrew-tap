@@ -1,4 +1,4 @@
-"""Unit tests for the shell and pipefail settings in GitHub workflows."""
+"""Unit tests for GitHub workflow settings."""
 
 import re
 import unittest
@@ -241,6 +241,18 @@ jobs:
 '''
         self.assertTrue(check_defaults(text))
         self.assertEqual(check_shell_lines(text), [])
+
+
+class BrewTarballWorkflowTests(unittest.TestCase):
+    def test_push_tarballs_does_not_install_just(self):
+        workflow = Path(__file__).resolve().parent.parent / "workflows" / "brew-tarball.yml"
+        lines = job_lines(workflow.read_text(encoding="utf-8"), "push_tarballs")
+
+        self.assertTrue(lines, "missing push_tarballs job")
+        self.assertFalse(
+            any("/setup-just@" in line.lower() for line in lines),
+            "push_tarballs does not use Just and must not depend on its releases API",
+        )
 
 
 class BumpPullRequestChecksTests(unittest.TestCase):
