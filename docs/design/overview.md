@@ -122,11 +122,10 @@ above.
 to `main`, on every pull request and on a `workflow_dispatch` of a bump
 branch, on `ubuntu-24.04`: `--only-cleanup-before`, `--only-setup`,
 `--only-tap-syntax`, and `--only-formulae` on a pull request. A dispatch runs
-`--only-tap-syntax` but not `--only-formulae`: that step and the bottle upload
-run only on a `pull_request` event. The tap has no formula today, so a bump
-pull request loses no test. It uploads the bottles of a pull request as a job artifact. The job
-reads with `actions: read`, `checks: read`, `contents: read` and
-`pull-requests: read`.
+`--only-tap-syntax` but not `--only-formulae`. The tap has no formulae, so
+skipping that step on a bump dispatch loses no test. The workflow does not
+upload bottles. The job reads with `actions: read`, `checks: read`,
+`contents: read` and `pull-requests: read`.
 
 [`ci.yml`](../../.github/workflows/ci.yml) runs `make ci` on a pull request and
 on a `workflow_dispatch` of a bump branch: `mise` installs Python 3.12.16 from
