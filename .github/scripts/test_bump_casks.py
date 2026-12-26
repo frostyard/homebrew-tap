@@ -478,7 +478,7 @@ class FailureTests(BumpTestCase):
         old_amd64 = make_tarball({"chairlift": b"old-amd64", **data})
         old_arm64 = make_tarball({"chairlift": b"old-arm64", **data})
         new_amd64 = make_tarball({"chairlift": b"new-amd64", **wrapper})
-        new_arm64 = make_tarball({"chairlift": b"new-arm64", **wrapper})
+        new_arm64 = make_tarball({"chairlift": b"new-arm64", **data})
         text = CHAIRLIFT_TEMPLATE.format(
             version="0.10.1",
             amd64=digest(old_amd64).split(":")[1],
