@@ -79,8 +79,11 @@ row with status `error` and the run exits 1:
    has a `checksums.txt`, it lists the same value for the asset; `gh attestation verify
    --source-ref refs/tags/<tag>` accepts the artifact's build provenance. Any
    failure is an error.
-7. For a cask tarball (`.tar.gz`, `.tgz`) it opens the archive and requires
-   every literal `binary` and `artifact` path of the file to be a member.
+7. For a cask tarball (`.tar.gz`, `.tgz`) it requires an archive member at
+   each literal `binary` and `artifact` source path, relative to the archive
+   root. The tap's casks do not set `only_path`, so Homebrew looks for those
+   paths at the staging root. A leading `./` in a member name is ignored; a
+   match under an extra directory does not count.
 8. It rewrites the version and the sha256 values, then runs `brew style` on
    the file. A style failure restores the file.
 9. Unless `--dry-run` is set, it pushes `bump/<item>-<version>` and opens 1

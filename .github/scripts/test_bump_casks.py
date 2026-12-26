@@ -128,6 +128,7 @@ CHAIRLIFT_TEMPLATE = """cask "chairlift" do
   homepage "https://github.com/frostyard/chairlift"
 
   binary "chairlift"
+  binary "data/chairlift-wrapper.sh", target: "chairlift-wrapper"
   artifact "data/org.frostyard.ChairLift.desktop",
            target: "#{{Dir.home}}/.local/share/applications/org.frostyard.ChairLift.desktop"
 end
@@ -238,12 +239,22 @@ class BumpTestCase(unittest.TestCase):
         }
         return text, releases, blobs
 
-    def chairlift_fixture(self, old_version: str, new_version: str):
+    def chairlift_fixture(
+        self, old_version: str, new_version: str, *, arm64_wrapper_path: str = "./data/chairlift-wrapper.sh"
+    ):
         """Build a chairlift-style cask plus matching old and new releases."""
-        old_amd64 = make_tarball({"chairlift": b"old-amd64", "data/org.frostyard.ChairLift.desktop": b"d"})
-        old_arm64 = make_tarball({"chairlift": b"old-arm64", "data/org.frostyard.ChairLift.desktop": b"d"})
-        new_amd64 = make_tarball({"chairlift": b"new-amd64", "data/org.frostyard.ChairLift.desktop": b"d"})
-        new_arm64 = make_tarball({"chairlift": b"new-arm64", "data/org.frostyard.ChairLift.desktop": b"d"})
+
+        def archive(binary: bytes, wrapper_path: str = "data/chairlift-wrapper.sh") -> bytes:
+            return make_tarball({
+                "chairlift": binary,
+                wrapper_path: b"wrapper",
+                "data/org.frostyard.ChairLift.desktop": b"desktop",
+            })
+
+        old_amd64 = archive(b"old-amd64")
+        old_arm64 = archive(b"old-arm64")
+        new_amd64 = archive(b"new-amd64")
+        new_arm64 = archive(b"new-arm64", arm64_wrapper_path)
         checksums = (
             f"{digest(new_amd64).split(':')[1]}  chairlift_{new_version}_linux_amd64.tar.gz\n"
             f"{digest(new_arm64).split(':')[1]}  chairlift_{new_version}_linux_arm64.tar.gz\n"
@@ -439,11 +450,35 @@ class FailureTests(BumpTestCase):
             self.run_item(self.bumper(gh), path, "cask")
         self.assertIn("attestation", str(raised.exception))
 
+    def test_wrongly_nested_wrapper_stops_bump_before_style(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture(
+            "0.10.1", "0.11.2", arm64_wrapper_path="./debug/data/chairlift-wrapper.sh"
+        )
+        path = self.write("chairlift", text)
+        gh = FakeGh(releases, blobs)
+        git = FakeGit()
+        bumper = self.bumper(gh, dry_run=False, git=git)
+        style_calls = []
+        bumper.style = style_calls.append
+
+        with self.assertRaises(bc.BumpError) as raised:
+            self.run_item(bumper, path, "cask")
+        self.assertEqual(
+            str(raised.exception),
+            "chairlift_0.11.2_linux_arm64.tar.gz does not contain data/chairlift-wrapper.sh",
+        )
+        self.assertEqual(style_calls, [])
+        self.assertEqual(git.calls, [])
+        self.assertEqual(gh.created_prs, [])
+        self.assertEqual(path.read_text(encoding="utf-8"), text)
+
     def test_missing_artifact_in_tarball_is_an_error(self) -> None:
-        old_amd64 = make_tarball({"chairlift": b"old-amd64", "data/org.frostyard.ChairLift.desktop": b"d"})
-        old_arm64 = make_tarball({"chairlift": b"old-arm64", "data/org.frostyard.ChairLift.desktop": b"d"})
-        new_amd64 = make_tarball({"chairlift": b"new-amd64"})
-        new_arm64 = make_tarball({"chairlift": b"new-arm64", "data/org.frostyard.ChairLift.desktop": b"d"})
+        wrapper = {"data/chairlift-wrapper.sh": b"wrapper"}
+        data = {**wrapper, "data/org.frostyard.ChairLift.desktop": b"desktop"}
+        old_amd64 = make_tarball({"chairlift": b"old-amd64", **data})
+        old_arm64 = make_tarball({"chairlift": b"old-arm64", **data})
+        new_amd64 = make_tarball({"chairlift": b"new-amd64", **wrapper})
+        new_arm64 = make_tarball({"chairlift": b"new-arm64", **wrapper})
         text = CHAIRLIFT_TEMPLATE.format(
             version="0.10.1",
             amd64=digest(old_amd64).split(":")[1],
