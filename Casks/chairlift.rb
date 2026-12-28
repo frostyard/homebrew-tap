@@ -2,9 +2,9 @@ cask "chairlift" do
   arch arm: "arm64", intel: "amd64"
   os linux: "linux"
 
-  version "0.19.0"
-  sha256 arm64_linux:  "458f4297c00697874c9f13b6636223dc28d2d857fcff47d949e3a729bd553576",
-         x86_64_linux: "527a2f4e0233cbce9323be85755a3524563253feb00ec1cecb41a794697eaabd"
+  version "0.20.0"
+  sha256 arm64_linux:  "b8a47b3b465077fa3b1cbdf908c9251b992d5095cfea2fcc14c54b715de33ffc",
+         x86_64_linux: "eb2e078402be727e4474f593003d3bfdd3a08fe4c9120acb5e391ac24c271aa8"
 
   url "https://github.com/frostyard/chairlift/releases/download/v#{version}/chairlift_#{version}_linux_#{arch}.tar.gz"
   name "ChairLift"
