@@ -154,25 +154,6 @@ A person merges a reviewed pull request as it is. No workflow pushes to
 approval and the required check `Test`. The tap has no `brew pr-pull` step:
 it has no formula, so no bottle to pull.
 
-## 4. The Homebrew tarball
-
-[`brew-tarball.yml`](../../.github/workflows/brew-tarball.yml) runs on a
-`workflow_dispatch`, on a pull request that changes the workflow itself, and on
-the schedule `0 1 * * TUE` (each Tuesday at 01:00 UTC). The `create_release`
-job opens a release with the tag `homebrew-<date>` and makes it the latest. The
-`push_tarballs` job runs for `arm64` and `amd64` on `ubuntu-24.04` and
-`ubuntu-24.04-arm`. It runs a `cgr.dev/chainguard/wolfi-base` container with
-`podman`, installs `curl`, `git`, `zstd`, `posix-libc-utils`, `uutils`,
-`gnutar` and `grep`, fetches Homebrew's `install.sh`, and runs it
-non-interactively into `/home/linuxbrew`. It then writes
-`homebrew-<arch>.tar.zst`, computes the sha1, sha256 and sha512 sums, uploads
-the files as job artifacts, and uploads them to the release with `gh release
-upload --clobber`, using `GITHUB_TOKEN` from `env`. On a pull request it builds
-and uploads the job artifacts only, and opens no release.
-
-The tarball exists so that a Snow Linux image installs the same Homebrew base
-every time, instead of running the install script during an image build.
-
 ## References
 
 - [The tap's rules](../../AGENTS.md)

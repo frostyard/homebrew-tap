@@ -2,9 +2,8 @@
 # homebrew-tap
 
 The Frostyard Homebrew tap. It installs the binary releases of Frostyard's
-Linux applications with Homebrew, and it builds the Homebrew tarball that the
-Snow Linux images install. It is for people who run a Frostyard Linux image,
-or another Linux host, and want 1 command to install an application.
+Linux applications with Homebrew. It is for people who run a Frostyard Linux
+image, or another Linux host, and want 1 command to install an application.
 
 **Status:** in production. It publishes from `main`.
 
@@ -16,7 +15,6 @@ or another Linux host, and want 1 command to install an application.
 | --- | --- | --- |
 | `chairlift` cask | A system management tool for bootc-based installations | The release of [`frostyard/chairlift`](https://github.com/frostyard/chairlift). [`.github/workflows/bump.yml`](.github/workflows/bump.yml) updates the cask each day. |
 | `nsl` cask | Development machines on atomic hosts | GoReleaser in [`frostyard/nsl`](https://github.com/frostyard/nsl) writes `Casks/nsl.rb` on a release. |
-| Homebrew tarball | A Homebrew installation that a Snow Linux image unpacks | [`.github/workflows/brew-tarball.yml`](.github/workflows/brew-tarball.yml) builds it each Tuesday and uploads it to a GitHub release. |
 
 ## Install
 

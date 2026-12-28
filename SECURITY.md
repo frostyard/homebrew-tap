@@ -1,8 +1,7 @@
 # Security policy
 
 homebrew-tap is a public repository. It publishes a Homebrew tap that
-installs the binary releases of Frostyard's applications on Linux, and a
-Homebrew tarball that the Snow Linux images install.
+installs the binary releases of Frostyard's applications on Linux.
 
 ## Reporting a vulnerability
 
@@ -27,10 +26,7 @@ reads, and fixes land on `main`; only the current `main` gets fixes. Each cask
 names a version of an application, and that application comes from its own
 repository's release and is supported by that repository.
 
-The only releases in this repository are the weekly Homebrew tarballs
-(`homebrew-<date>`) that `brew-tarball.yml` makes. Only the latest tarball gets
-fixes: a fix reaches it through `main` and the next tarball build. An older
-tarball release keeps its assets and gets no fix.
+Existing Homebrew tarball releases stay available but do not receive fixes.
 
 ## Scope
 
@@ -44,12 +40,8 @@ In scope:
   release's `checksums.txt`, and the build attestation of the artifact at the
   release tag;
 - the workflows in [`.github/workflows/`](.github/workflows/) and the token
-  permissions they grant: the bump, `brew
-  test-bot`, the CI gate and the risk-paths caller;
-- the Homebrew tarball release that
-  [`.github/workflows/brew-tarball.yml`](.github/workflows/brew-tarball.yml)
-  builds and uploads: the install script it fetches and the archive that the
-  images install.
+  permissions they grant: the bump, `brew test-bot`, the CI gate and the
+  risk-paths caller.
 
 Out of scope: an application's own bugs and the contents of its release. Report
 those to the application's repository.
