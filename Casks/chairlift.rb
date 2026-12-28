@@ -36,8 +36,4 @@ cask "chairlift" do
               /^Exec=.*/,
               "Exec={{HOMEBREW_PREFIX}}/bin/chairlift-wrapper"
   end
-
-  # chairlift-updex-helper is intentionally not linked: it requires polkit
-  # policies under /usr/share/polkit-1 that a user-scope cask cannot
-  # provide. See https://github.com/frostyard/chairlift/issues/54
 end

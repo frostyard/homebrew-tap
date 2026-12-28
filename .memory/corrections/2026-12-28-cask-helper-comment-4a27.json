@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Homebrew cask version bumps",
+  "correction": "Check comments about omitted helpers or policies against the new release archives and remove stale explanations.",
+  "evidence": "Review of the ChairLift v0.21.0 bump found a comment explaining why the cask omitted a helper that upstream no longer ships. The release archives and https://github.com/frostyard/chairlift/commit/532293a7b3fa7d6da1c1d0c9c2cecdb5abfe135d confirm the helper and its polkit policy were removed.",
+  "promoted_to": "AGENTS.md"
+}

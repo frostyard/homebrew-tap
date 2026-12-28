@@ -113,7 +113,8 @@ use the Python standard library only. `mise.toml` and `mise.lock` pin Python
 - **A change to a cask comes from its source repository.** A release in the
   application's repository is the source of the version and the sha256; this
   repository gets them from `bump_casks.py` or from GoReleaser, not from a
-  hand-written edit.
+  hand-written edit. When bumping a cask, check comments about omitted helpers
+  or policies against the new release archives and remove stale explanations.
 - **PR text speaks for the repository.** A title, a body, a comment and a
   commit message give the reason in this repository's terms and link the ADR,
   the spec or the issue that applies.
