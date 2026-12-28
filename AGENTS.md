@@ -1,8 +1,7 @@
 # homebrew-tap contributor context
 
 `frostyard/homebrew-tap` is a Homebrew tap for Frostyard's Linux applications.
-It holds casks that install a binary release of an application, and it
-publishes a Homebrew tarball that the Snow Linux images install. The tap is
+It holds casks that install binary releases of those applications. The tap is
 forked from [`ublue-os/homebrew-tap`](https://github.com/ublue-os/homebrew-tap).
 Start at [docs/README.md](docs/README.md).
 
@@ -18,7 +17,6 @@ file.
 | [`Casks/`](Casks/) | The casks users install: `chairlift.rb` and `nsl.rb`. |
 | [`.github/workflows/bump.yml`](.github/workflows/bump.yml) | Daily run of `bump_casks.py`; it opens 1 pull request per stale cask or formula and never pushes to the base branch. |
 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | `brew test-bot` on a push to `main`, on every pull request, and on a `workflow_dispatch` that `bump_casks.py` starts on a bump branch. |
-| [`.github/workflows/brew-tarball.yml`](.github/workflows/brew-tarball.yml) | Builds a Homebrew tarball for Linux and uploads it to a GitHub release, each Tuesday. |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Runs `make ci` on every pull request, and on a `workflow_dispatch` that `bump_casks.py` starts on a bump branch. |
 | [`.github/workflows/risk-paths.yml`](.github/workflows/risk-paths.yml) | The caller of core's `pr-triage.yml` workflow: it adds the level label and `risk:high`. |
 | [`.github/workflows/pr-triage-dispatch.yml`](.github/workflows/pr-triage-dispatch.yml) | The `workflow_dispatch` caller of core's `pr-triage.yml` (core ADR-0087): `bump_casks.py` starts it for each bump pull request it opens. |
@@ -122,39 +120,16 @@ use the Python standard library only. `mise.toml` and `mise.lock` pin Python
 
 ## Releases and dependencies
 
-Checked 2026-12-02 (agent role, `git tag -l`, the GitHub releases API,
-[`brew-tarball.yml`](.github/workflows/brew-tarball.yml), the casks and
-[`docs/design/overview.md`](docs/design/overview.md)):
-
-- **The tap's own releases are the Homebrew tarball.** The workflow creates
-  the tag and release `homebrew-YYYY-MM-DD-HH-MM-SS` from `date -u
-  +%Y-%m-%d-%H-%M-%S` on the schedule `0 1 * * TUE` (Tuesday 01:00 UTC), or
-  when an authorized maintainer manually dispatches it. The release uploads
-  the `arm64` and `amd64` `.tar.zst` tarballs with sha1, sha256 and sha512
-  sums. Recent releases are weekly dated tags, such as
-  `homebrew-2026-12-01-16-49-40`.
-- **A pull request that changes that workflow tests the build only.** It runs
-  the same matrix and uploads job artifacts, but the release steps are skipped
-  for a pull request (`if: github.event_name != 'pull_request'`), so it opens
-  no tag, release or release asset.
-- **Agent authorization (standing rule):** agents never tag, release,
-  manually dispatch this workflow, or attach release assets. A person does.
-  This rule holds apart from the workflow behavior above.
+- **Agent authorization (standing rule):** agents never tag, release, or
+  attach release assets. A person does.
 - **The casks track upstream releases.** [`Casks/chairlift.rb`](Casks/chairlift.rb)
   names the version, release asset and sha256 of a `frostyard/chairlift`
   release; `bump.yml` updates it. [`Casks/nsl.rb`](Casks/nsl.rb) is generated
   by `frostyard/nsl`'s GoReleaser on a release and is never edited by hand.
   The files are the source for the current versions; do not copy them here.
-- **Documented tarball consumer:** the Snow Linux images
-  ([`frostyard/snow`](https://github.com/frostyard/snow)) install the tarball
-  so their Homebrew base is consistent instead of running the install script
-  during an image build.
 - **Dependencies:** the Python scripts import only the standard library and
   call the `gh`, `brew` and `git` CLIs. Dependabot updates the pinned GitHub
-  Actions monthly, grouped into one PR. Not every runtime input is pinned: the
-  tarball build uses the `cgr.dev/chainguard/wolfi-base:latest` image, installs
-  Wolfi packages at build time, and fetches Homebrew's `install.sh` from
-  `HEAD`; the casks point at upstream release assets.
+  Actions monthly, grouped into one PR.
 
 ## Documentation
 

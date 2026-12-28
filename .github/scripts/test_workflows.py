@@ -134,7 +134,6 @@ class WorkflowShellTests(unittest.TestCase):
         # An empty list would pass every check: require the known workflows.
         names = {workflow.name for workflow in workflows}
         for required in (
-            "brew-tarball.yml",
             "bump.yml",
             "ci.yml",
             "risk-paths.yml",
@@ -154,18 +153,15 @@ class WorkflowShellTests(unittest.TestCase):
                     + "; ".join(f"{number}: {line}" for number, line in bad_shell_lines),
                 )
 
-    def test_old_brew_tarball_fixture_fails_defaults_check(self):
-        old_text = '''name: Generate Homebrew Tarball and Release
-
-permissions: {}
+    def test_workflow_without_defaults_fails_defaults_check(self):
+        text = '''permissions: {}
 
 jobs:
-  push_tarballs:
+  build:
     steps:
-      - run: |
-          "sha${spice}sum" "$OUTDIR/$TARBALL_FILENAME" | tee "$SHASUM_DIR/homebrew-$(arch).sha${spice}"
+      - run: make ci | tee build.log
 '''
-        self.assertFalse(check_defaults(old_text))
+        self.assertFalse(check_defaults(text))
 
     def test_step_shell_sh_fixture_fails_shell_check(self):
         text = '''jobs:
@@ -241,18 +237,6 @@ jobs:
 '''
         self.assertTrue(check_defaults(text))
         self.assertEqual(check_shell_lines(text), [])
-
-
-class BrewTarballWorkflowTests(unittest.TestCase):
-    def test_push_tarballs_does_not_install_just(self):
-        workflow = Path(__file__).resolve().parent.parent / "workflows" / "brew-tarball.yml"
-        lines = job_lines(workflow.read_text(encoding="utf-8"), "push_tarballs")
-
-        self.assertTrue(lines, "missing push_tarballs job")
-        self.assertFalse(
-            any("/setup-just@" in line.lower() for line in lines),
-            "push_tarballs does not use Just and must not depend on its releases API",
-        )
 
 
 class BrewTestBotWorkflowTests(unittest.TestCase):
