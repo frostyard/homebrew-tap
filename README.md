@@ -27,9 +27,10 @@ brew install --cask chairlift
 ```
 
 Both casks install on Linux only. `nsl` needs an x86-64 host with KVM,
-`systemd-vmspawn`, QEMU, UEFI firmware and `virtiofsd`, and membership in the
-`kvm` group; `nsl doctor` checks the host and its caveats name the
-installation guide.
+`systemd-vmspawn`, QEMU, UEFI firmware and `virtiofsd`, and read-write access to
+`/dev/kvm` and `/dev/vhost-vsock`. You need `kvm` group membership only if you
+can't open both devices directly. `nsl doctor` checks the host and its caveats
+name the installation guide.
 
 ## How it works
 

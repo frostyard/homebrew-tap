@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "Homebrew cask version bumps",
+  "correction": "Compare the README's install requirements with the cask's caveats when bumping a cask.",
+  "evidence": "Review of PR #77 found that the README still required kvm group membership, but the nsl 0.16.0 cask caveats say it is needed only when the user cannot open both devices directly.",
+  "promoted_to": "AGENTS.md"
+}
