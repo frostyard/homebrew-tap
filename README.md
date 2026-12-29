@@ -22,9 +22,12 @@ Tap the repository once, then install the casks you want:
 
 ```sh
 brew tap frostyard/tap
-brew install --cask nsl
-brew install --cask chairlift
+brew install --cask frostyard/tap/nsl
+brew install --cask frostyard/tap/chairlift
 ```
+
+Use the full name. Homebrew refuses the short name from a tap you haven't
+trusted; installing by full name trusts that one cask.
 
 Both casks install on Linux only. `nsl` needs an x86-64 host with KVM,
 `systemd-vmspawn`, QEMU, UEFI firmware and `virtiofsd`, and read-write access to
