@@ -34,6 +34,13 @@ Both casks install on Linux only. `nsl` needs an x86-64 host with KVM,
 can't open both devices directly. `nsl doctor` checks the host and its caveats
 name the installation guide.
 
+If you installed from this tap before Homebrew required
+[tap trust](https://docs.brew.sh/Tap-Trust), untrusted packages can stay on
+old versions: `brew outdated` and `brew upgrade` skip them without warning.
+To get updates again, trust each installed package by its full name:
+`brew trust --cask frostyard/tap/NAME` for a cask or
+`brew trust --formula frostyard/tap/NAME` for a formula.
+
 ## How it works
 
 An application's release is the source of a cask's version and its sha256.
