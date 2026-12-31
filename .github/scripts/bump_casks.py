@@ -13,9 +13,10 @@ For every file in ``Casks/*.rb`` and ``Formula/*.rb`` the script:
 7. checks that every literal ``binary``/``artifact`` path exists at its
    exact location relative to the tarball root (casks only),
 8. rewrites the file and runs ``brew style`` on it,
-9. unless ``--dry-run``: pushes ``bump/<token>-<new>``, opens one PR into
-   the base ref, and then starts ``ci.yml`` and ``tests.yml`` on that branch
-   with ``workflow_dispatch``, so the PR gets its checks.
+9. unless ``--dry-run``: checks for a PR and pushes ``bump/<token>-<new>``
+   if needed, or reuses it if it contains exactly the expected bump. After
+   opening a new PR into the base ref, it starts ``ci.yml`` and ``tests.yml``
+   on that branch with ``workflow_dispatch``, so the PR gets its checks.
    It also dispatches PR triage on the base ref to label the PR by number.
 
 The script never pushes to the base ref itself. It needs the ``gh`` CLI, ``git``
@@ -156,16 +157,34 @@ class GhClient:
             raise BumpError(f"download of {name} produced no file")
         return path
 
-    def open_pr(self, slug: str, head: str) -> str | None:
-        """Return the number of an open PR whose head is ``head``, if any."""
+    def find_pr(self, slug: str, head: str) -> tuple[str, int] | None:
+        """Find a PR for this repository's head, preferring open over merged over closed."""
+        owner = slug.split("/", 1)[0]
         try:
-            payload = self._runner(
-                ["gh", "pr", "list", "--repo", slug, "--head", head, "--state", "open", "--json", "number"]
-            )
-            pulls = json.loads(payload or "[]")
-        except (RuntimeError, json.JSONDecodeError):
-            return None
-        return str(pulls[0]["number"]) if pulls else None
+            pages = json.loads(self._runner([
+                "gh", "api", "--method", "GET", "--paginate", "--slurp", f"repos/{slug}/pulls",
+                "-f", f"head={owner}:{head}", "-f", "state=all",
+            ]))
+            if not isinstance(pages, list) or not pages or not all(isinstance(page, list) for page in pages):
+                raise ValueError("expected pages of pull requests")
+            by_state: dict[str, int] = {}
+            for page in pages:
+                for pull in page:
+                    repo = pull["head"]["repo"]
+                    if repo is None or repo["full_name"].lower() != slug.lower() or pull["head"]["ref"] != head:
+                        continue
+                    state, number = pull["state"], pull["number"]
+                    if state not in ("open", "closed") or type(number) is not int or number < 1:
+                        raise ValueError("unexpected pull request state or number")
+                    if state == "closed" and pull["merged_at"] is not None:
+                        state = "merged"
+                    by_state.setdefault(state, number)
+        except (RuntimeError, ValueError, TypeError, KeyError, AttributeError) as error:
+            raise BumpError(f"cannot look up pull requests for {head}: {error}") from error
+        for state in ("open", "merged", "closed"):
+            if state in by_state:
+                return state, by_state[state]
+        return None
 
     def create_pr(self, slug: str, base: str, head: str, title: str, body: str) -> str:
         """Open a pull request and return its URL; raise ``RuntimeError`` on failure."""
@@ -402,13 +421,27 @@ def restore_tap(bumper: Bumper) -> None:
     bumper.git(["reset", "--hard", start], bumper.tap_dir)
 
 
-def branch_exists(bumper: Bumper, branch: str) -> bool:
-    """Report whether ``branch`` exists on the remote."""
-    try:
-        bumper.git(["ls-remote", "--exit-code", "--heads", "origin", branch], bumper.tap_dir)
-    except RuntimeError:
-        return False
-    return True
+def remote_tip(bumper: Bumper, ref: str) -> str | None:
+    """Find the exact remote ref; an empty result is not a Git failure."""
+    output = bumper.git(["ls-remote", "--heads", "origin", ref], bumper.tap_dir)
+    for line in output.splitlines():
+        oid, _, name = line.partition("\t")
+        if name == ref:
+            return oid
+    return None
+
+
+def check_orphan(bumper: Bumper, branch: str, ref: str, tip: str, start: str, relative: str) -> None:
+    """Require the whole expected tree and a single parent at the starting ref."""
+    git, cwd = bumper.git, bumper.tap_dir
+    git(["fetch", "--no-tags", "--no-recurse-submodules", "--refmap=", "origin", ref], cwd)
+    if git(["rev-parse", "--verify", "FETCH_HEAD"], cwd).strip() != tip:
+        raise BumpError(f"branch {branch} changed during lookup; run the bump again")
+    parent = git(["rev-parse", "--verify", start], cwd).strip()
+    git(["add", relative], cwd)
+    tree = git(["write-tree"], cwd).strip()
+    if git(["show", "-s", "--format=%P%n%T", tip], cwd).splitlines() != [parent, tree]:
+        raise BumpError(f"branch {branch} does not match the expected bump; left it untouched")
 
 
 def bump_item(bumper: Bumper, path: Path, kind: str) -> ItemResult:
@@ -495,7 +528,10 @@ def bump_item(bumper: Bumper, path: Path, kind: str) -> ItemResult:
         restore_tap(bumper)
         return ItemResult(item=item, status="verified", current=version, latest=latest, detail="dry run; file restored")
 
-    return publish(bumper, path, kind, item, version, latest, hash_map)
+    try:
+        return publish(bumper, path, kind, item, version, latest, hash_map)
+    finally:
+        restore_tap(bumper)
 
 
 def publish(
@@ -507,12 +543,10 @@ def publish(
     new_version: str,
     hash_map: Mapping[str, str],
 ) -> ItemResult:
-    """Commit the edited file on a bump branch, push it, and open one PR.
+    """Push or reuse an exact bump branch, and open a PR if none exists.
 
-    Every bump branch starts at the tap's starting ref, never at another item's
-    bump branch, and the tap is back on that ref with a clean work tree before
-    the function returns — on success, on a push failure, on a PR failure and
-    on a dispatch failure.
+    Every new bump branch starts at the tap's starting ref, never at another
+    item's bump branch. The caller restores the tap even on failure.
 
     A pull request that ``GITHUB_TOKEN`` opens starts no ``pull_request`` run,
     so after the PR exists the function starts every workflow of
@@ -523,33 +557,43 @@ def publish(
     branch = f"bump/{item}-{new_version}"
     relative = str(path.relative_to(bumper.tap_dir))
     start = tap_start_ref(bumper)
-    if branch_exists(bumper, branch) or bumper.gh.open_pr(bumper.tap_slug, branch):
-        restore_tap(bumper)
-        return ItemResult(item=item, status="pr-exists", current=old_version, latest=new_version, detail=branch)
+    pull = bumper.gh.find_pr(bumper.tap_slug, branch)
+    if pull is not None:
+        state, number = pull
+        detail = f"{branch}: PR #{number} is {state}"
+        if state == "closed":
+            raise BumpError(f"{detail}; not opening another pull request")
+        return ItemResult(item=item, status="pr-exists", current=old_version, latest=new_version, detail=detail)
 
     prefix = "fix(cask)" if kind == "cask" else "fix(formula)"
     subject = f"{prefix}: bump {item} to v{new_version}"
+    ref = f"refs/heads/{branch}"
     try:
-        bumper.git(["checkout", "-B", branch, start], bumper.tap_dir)
-        bumper.git(["add", relative], bumper.tap_dir)
-        bumper.git(["commit", "-m", subject], bumper.tap_dir)
-        bumper.git(["push", "--set-upstream", "origin", branch], bumper.tap_dir)
+        tip = remote_tip(bumper, ref)
+        if tip is not None:
+            check_orphan(bumper, branch, ref, tip, start, relative)
     except RuntimeError as error:
-        restore_tap(bumper)
-        raise BumpError(f"cannot push {branch}: {error}") from error
+        raise BumpError(f"cannot check branch {branch}: {error}") from error
+    if tip is None:
+        try:
+            bumper.git(["checkout", "-B", branch, start], bumper.tap_dir)
+            bumper.git(["add", relative], bumper.tap_dir)
+            bumper.git(["commit", "-m", subject], bumper.tap_dir)
+            bumper.git(["push", "--set-upstream", "origin", branch], bumper.tap_dir)
+        except RuntimeError as error:
+            raise BumpError(f"cannot push {branch}: {error}") from error
 
     body = pr_body(item, kind, old_version, new_version, hash_map)
     try:
         url = bumper.gh.create_pr(bumper.tap_slug, bumper.base_ref, branch, subject, body)
     except RuntimeError as error:
-        restore_tap(bumper)
         return ItemResult(
             item=item,
             status="pr-failed",
             current=old_version,
             latest=new_version,
             detail=(
-                f"branch {branch} is pushed, PR creation failed: {error}. "
+                f"branch {branch} exists, PR creation failed: {error}. "
                 "Brian: allow GitHub Actions to create pull requests"
             ),
         )
@@ -571,7 +615,6 @@ def publish(
     note = start_triage(bumper, item, url)
     if note:
         detail = f"{detail}; {note}"
-    restore_tap(bumper)
     return ItemResult(
         item=item,
         status=status,

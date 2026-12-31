@@ -86,9 +86,9 @@ row with status `error` and the run exits 1:
    match under an extra directory does not count.
 8. It rewrites the version and the sha256 values, then runs `brew style` on
    the file. A style failure restores the file.
-9. Unless `--dry-run` is set, it pushes `bump/<item>-<version>` and opens 1
-   pull request into the base ref. A dry run prints the diff and restores the
-   tap.
+9. Unless `--dry-run` is set, it looks up pull requests for
+   `bump/<item>-<version>` before pushing a new branch or reusing an existing
+   one. A dry run prints the diff and restores the tap.
 
 After it opens the pull request, the script starts `ci.yml` and `tests.yml`
 on the bump branch with `gh workflow run`, which is a `workflow_dispatch`
@@ -109,15 +109,23 @@ The dispatched run checks out nothing: core's `levels` step reads the pull
 request by its number, adds 1 level label and, for L1 and L2, `risk:high`.
 A triage dispatch that fails, or a URL with no number, does not change the
 status: the script prints a `::warning::` and adds the manual command to the
-row. A dry run, `pr-exists` and `pr-failed` start no triage.
+row. Only a newly opened pull request starts checks or triage.
 
-A bump branch always starts at the tap's ref at the start of the run, never at
-another item's branch, and the tap is restored to that ref after each item. An
-existing remote branch or an open pull request with the same head is
-`pr-exists`. The script never pushes to the base ref; a person merges the pull
-request. The step summary gets a Markdown table with 1 row per item. The pull
-request body names the old and the new sha256 of each asset and the 3 checks
-above.
+An open or merged pull request from the tap's bump branch is `pr-exists`; the
+summary names the pull request and its state. A closed, unmerged pull request
+fails the item without reopening it or creating another one. If there is no
+pull request, the script pushes a new branch or reuses the remote branch only
+if its sole parent is the starting commit and its entire tree matches the
+verified bump. This lets a rerun finish after PR creation failed without
+pushing again. A mismatch or failed lookup fails the item and leaves the
+remote branch untouched.
+
+A new bump branch starts at the tap's ref at the start of the run, never at
+another item's branch, and the tap is restored to that ref after each item.
+The script never force-pushes or pushes to the base ref; a person merges the
+pull request. The step summary gets a Markdown table with 1 row per item.
+The pull request body names the old and new sha256 of each asset and the 3
+checks above.
 
 ## 3. A pull request is tested, then merged
 
