@@ -10,10 +10,12 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import bump_casks as bc
 
@@ -55,7 +57,7 @@ class FakeGh:
         self.fail_dispatch = fail_dispatch or set()
         self.calls: list[tuple[str, ...]] = []
         self.created_prs: list[dict] = []
-        self.open_prs: dict[str, str] = {}
+        self.pulls: dict[str, tuple[str, int]] = {}
         self.attested: list[tuple[str, str]] = []
         self.dispatched: list[tuple[str, str, str, dict[str, str]]] = []
 
@@ -84,9 +86,10 @@ class FakeGh:
         self.created_prs.append({"slug": slug, "base": base, "head": head, "title": title, "body": body})
         return f"https://github.com/{slug}/pull/{len(self.created_prs)}"
 
-    def open_pr(self, slug: str, head: str) -> str | None:
-        """Return the fixture open PR number for a head branch, if any."""
-        return self.open_prs.get(head)
+    def find_pr(self, slug: str, head: str) -> tuple[str, int] | None:
+        """Return the fixture PR for a head branch, if any."""
+        self.calls.append(("find_pr", slug, head))
+        return self.pulls.get(head)
 
     def dispatch_workflow(self, slug, workflow, ref, inputs=None):
         """Record a dispatched check workflow; fail the names in the fixture."""
@@ -99,19 +102,34 @@ class FakeGh:
 class FakeGit:
     """A stand-in for git that records calls and knows its branches."""
 
-    def __init__(self, branches: set[str] | None = None) -> None:
-        self.branches = branches or set()
+    def __init__(self) -> None:
+        self.branches: dict[str, tuple[str, str]] = {}
         self.calls: list[tuple[str, ...]] = []
+        self.staged = ""
+        self.fetched = ""
 
     def __call__(self, argv: list[str], cwd: Path) -> str:
-        """Record a git call; fail ``ls-remote`` for an absent branch."""
+        """Record Git calls and model the parent and tree of a pushed bump."""
         self.calls.append(tuple(argv))
         if argv[:2] == ["rev-parse", "--abbrev-ref"]:
             return "main\n"
-        if argv[:3] == ["ls-remote", "--exit-code", "--heads"]:
-            if argv[-1] not in self.branches:
-                raise RuntimeError(f"branch {argv[-1]} not found")
-            return f"abc123\trefs/heads/{argv[-1]}\n"
+        if argv[:2] == ["rev-parse", "--verify"]:
+            return f"{self.fetched}\n" if argv[-1] == "FETCH_HEAD" else "base-oid\n"
+        if argv[0] == "ls-remote":
+            ref = argv[-1]
+            return f"{ref}-oid\t{ref}\n" if ref in self.branches else ""
+        if argv[0] == "fetch":
+            assert argv[-1] in self.branches
+            self.fetched = argv[-1] + "-oid"
+        if argv[0] == "add":
+            self.staged = digest((cwd / argv[-1]).read_bytes())
+        if argv[0] == "write-tree":
+            return f"{self.staged}\n"
+        if argv[0] == "push":
+            self.branches[f"refs/heads/{argv[-1]}"] = ("base-oid", self.staged)
+        if argv[0] == "show":
+            parent, tree = self.branches[argv[-1].removesuffix("-oid")]
+            return f"{parent}\n{tree}\n"
         return ""
 
 
@@ -583,14 +601,109 @@ class PullRequestTests(BumpTestCase):
             ("frostyard/homebrew-tap", "pr-triage-dispatch.yml", "main", {"pr": "2"}),
         ])
 
-    def test_existing_branch_is_pr_exists_and_opens_nothing(self) -> None:
+    def test_open_or_merged_pr_is_success_without_writes(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
+        branch = "bump/chairlift-0.11.2"
+        for state in ("open", "merged"):
+            with self.subTest(state=state):
+                path = self.write("chairlift", text)
+                gh = FakeGh(releases, blobs)
+                git = FakeGit()
+                if state == "open":
+                    git.branches[f"refs/heads/{branch}"] = ("base-oid", "tree-oid")
+                gh.pulls[branch] = (state, 51)
+                result = self.run_item(self.bumper(gh, dry_run=False, git=git), path, "cask")
+                self.assertFalse(result.failed)
+                self.assertEqual(result.status, "pr-exists")
+                self.assertEqual(result.detail, f"{branch}: PR #51 is {state}")
+                self.assertEqual(gh.created_prs, [])
+                self.assertEqual(gh.dispatched, [])
+                self.assertFalse(any(call[0] in {"fetch", "commit", "push"} for call in git.calls))
+
+    def test_retry_opens_pr_for_the_exact_already_pushed_bump(self) -> None:
         text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
         path = self.write("chairlift", text)
         gh = FakeGh(releases, blobs)
-        git = FakeGit(branches={"bump/chairlift-0.11.2"})
+        git = FakeGit()
+        with patch.object(gh, "create_pr", side_effect=RuntimeError("temporary failure")):
+            failed = self.run_item(self.bumper(gh, dry_run=False, git=git), path, "cask")
+        self.assertEqual(failed.status, "pr-failed")
+        self.assertEqual(gh.dispatched, [])
+        branches = git.branches.copy()
+        self.assertIn("refs/heads/bump/chairlift-0.11.2", branches)
+
+        path.write_text(text, encoding="utf-8")  # The fake Git does not restore files.
+        git.calls.clear()
         result = self.run_item(self.bumper(gh, dry_run=False, git=git), path, "cask")
-        self.assertEqual(result.status, "pr-exists")
+        self.assertEqual(result.status, "bumped")
+        self.assertEqual(git.branches, branches)
+        self.assertFalse(any(call[0] in {"commit", "push"} for call in git.calls))
+        self.assertEqual([pr["head"] for pr in gh.created_prs], ["bump/chairlift-0.11.2"])
+        self.assertEqual([dispatch[1] for dispatch in gh.dispatched], ["ci.yml", "tests.yml", "pr-triage-dispatch.yml"])
+
+    def test_mismatched_orphan_fails_without_writes(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
+        path = self.write("chairlift", text)
+        gh, git = FakeGh(releases, blobs), FakeGit()
+        # Obtain the expected tree by publishing a first bump in the fakes.
+        self.run_item(self.bumper(gh, dry_run=False, git=git), path, "cask")
+        branch = "bump/chairlift-0.11.2"
+        ref = f"refs/heads/{branch}"
+        _, tree = git.branches[ref]
+        for commit in (("base-oid", "different-tree"), ("other-parent", tree), ("base-oid extra-parent", tree)):
+            with self.subTest(commit=commit):
+                git.branches[ref] = commit
+                self.assert_publish_failure(text, releases, blobs, git, f"branch {branch} does not match")
+                self.assertEqual(git.branches[ref], commit)
+
+    def test_closed_pr_fails_without_reopening_or_creating_a_pr(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
+        branch = "bump/chairlift-0.11.2"
+        gh = FakeGh(releases, blobs)
+        gh.pulls[branch] = ("closed", 19)
+        self.assert_publish_failure(text, releases, blobs, FakeGit(), f"{branch}: PR #19 is closed", gh)
+
+    def test_pr_lookup_failure_fails_the_run(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
+        gh = FakeGh(releases, blobs)
+
+        def fail_lookup(_argv):
+            raise RuntimeError("HTTP 503")
+
+        gh.find_pr = bc.GhClient(runner=fail_lookup).find_pr
+        git = FakeGit()
+        git.branches["refs/heads/bump/chairlift-0.11.2"] = ("base-oid", "tree-oid")
+        self.assert_publish_failure(text, releases, blobs, git,
+                                    "cannot look up pull requests for bump/chairlift-0.11.2", gh)
+
+    def test_branch_lookup_failure_fails_the_run(self) -> None:
+        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
+
+        class FailingGit(FakeGit):
+            def __call__(self, argv, cwd):
+                if argv[0] == "ls-remote":
+                    raise RuntimeError("cannot reach origin")
+                return super().__call__(argv, cwd)
+
+        self.assert_publish_failure(text, releases, blobs, FailingGit(), "cannot check branch bump/chairlift-0.11.2")
+
+    def assert_publish_failure(self, text, releases, blobs, git, message, gh=None):
+        self.write("chairlift", text)
+        gh = gh or FakeGh(releases, blobs)
+        bumper = self.bumper(gh, dry_run=False, git=git)
+        git.calls.clear()
+        with (
+            patch.object(bc, "GhClient", return_value=gh),
+            patch.object(bc, "Bumper", return_value=bumper),
+            patch.dict(bc.os.environ, {"GITHUB_STEP_SUMMARY": ""}),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(bc.main(["--tap-dir", str(self.tap)]), 1)
+        self.assertIn(message, output.getvalue())
         self.assertEqual(gh.created_prs, [])
+        self.assertEqual(gh.dispatched, [])
+        self.assertFalse(any(call[0] in {"commit", "push"} for call in git.calls))
+        self.assertEqual(git.calls[-2:], [("checkout", "--force", "main"), ("reset", "--hard", "main")])
 
     def test_pr_creation_failure_reports_pr_failed(self) -> None:
         text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
@@ -628,28 +741,6 @@ class PullRequestTests(BumpTestCase):
         # The checks start on the pushed branch only after the PR exists.
         names = [call[0] for call in gh.calls]
         self.assertLess(names.index("create_pr"), names.index("dispatch"))
-
-    def test_pr_exists_and_pr_failed_dispatch_nothing(self) -> None:
-        text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
-        path = self.write("chairlift", text)
-
-        exists = FakeGh(releases, blobs)
-        git = FakeGit(branches={"bump/chairlift-0.11.2"})
-        result = self.run_item(self.bumper(exists, dry_run=False, git=git), path, "cask")
-        self.assertEqual(result.status, "pr-exists")
-        self.assertEqual(exists.dispatched, [])
-
-        failed = FakeGh(releases, blobs)
-
-        def failing_create(*_args, **_kwargs) -> str:
-            raise RuntimeError("pull request create failed")
-
-        failed.create_pr = failing_create  # type: ignore[method-assign]
-        # The fake git does not restore the file, so start the second run clean.
-        path.write_text(text, encoding="utf-8")
-        result = self.run_item(self.bumper(failed, dry_run=False, git=FakeGit()), path, "cask")
-        self.assertEqual(result.status, "pr-failed")
-        self.assertEqual(failed.dispatched, [])
 
     def test_dispatch_failure_reports_dispatch_failed_and_restores_the_tap(self) -> None:
         text, releases, blobs, _ = self.chairlift_fixture("0.10.1", "0.11.2")
@@ -794,6 +885,33 @@ class GhClientTests(BumpTestCase):
         with self.assertRaises(bc.BumpError) as raised:
             bc.GhClient(runner=runner).verify_attestation(path, "frostyard/chairlift", "v0.11.2")
         self.assertIn("attestation", str(raised.exception))
+
+    def test_find_pr_checks_all_pages_for_this_repositorys_branch(self) -> None:
+        slug, branch = "frostyard/homebrew-tap", "bump/x-1.0.0"
+
+        def pull(number, state, merged_at=None, repo=slug):
+            return {"head": {"ref": branch, "repo": {"full_name": repo}},
+                    "number": number, "state": state, "merged_at": merged_at}
+
+        cases = (
+            ([[pull(1, "closed")]], ("closed", 1)),
+            ([[pull(1, "closed"), pull(2, "closed", "2026-12-31T00:00:00Z")]], ("merged", 2)),
+            ([[pull(1, "closed")], [pull(2, "open")]], ("open", 2)),
+            ([[pull(1, "open", repo="frostyard/other-tap")]], None),
+            ([[]], None),
+        )
+        for payload, expected in cases:
+            with self.subTest(payload=payload):
+                calls = []
+                gh = bc.GhClient(runner=lambda argv: calls.append(argv) or json.dumps(payload))
+                self.assertEqual(gh.find_pr(slug, branch), expected)
+                self.assertEqual(calls, [["gh", "api", "--method", "GET", "--paginate", "--slurp",
+                                          f"repos/{slug}/pulls", "-f", f"head=frostyard:{branch}", "-f", "state=all"]])
+
+    def test_find_pr_refuses_invalid_responses(self) -> None:
+        for payload in ("", "not JSON", "{}", "[]", "[[{}]]"):
+            with self.subTest(payload=payload), self.assertRaisesRegex(bc.BumpError, "cannot look up pull requests"):
+                bc.GhClient(runner=lambda _argv: payload).find_pr("frostyard/homebrew-tap", "bump/x-1.0.0")
 
     def test_dispatch_workflow_builds_the_exact_command(self) -> None:
         calls: list[list[str]] = []
