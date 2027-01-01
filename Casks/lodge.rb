@@ -20,10 +20,11 @@ cask "lodge" do
   livecheck do
     skip "Auto-generated on release."
   end
+
   depends_on formula: [
-      "chezmoi",
-      "mise",
-    ]
+    "chezmoi",
+    "mise",
+  ]
 
   binary "lodge"
 
