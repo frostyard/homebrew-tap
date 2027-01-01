@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Homebrew cask desktop Exec rewrites",
+  "correction": "When redirecting a desktop Exec line to the Homebrew wrapper, replace only the command and preserve any desktop action arguments.",
+  "evidence": "https://github.com/frostyard/homebrew-tap/pull/83: the previous whole-line rewrite dropped --check-updates and --features from the v0.23.0 desktop file.",
+  "promoted_to": ""
+}

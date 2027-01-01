@@ -31,10 +31,10 @@ cask "chairlift" do
     mkdir_p ".local/share/icons/hicolor/scalable/apps", base: :home
     mkdir_p ".local/share/icons/hicolor/symbolic/apps", base: :home
 
-    # Point the menu entry at the brew-managed wrapper so the app inherits
-    # the Homebrew environment even when the session PATH lacks brew.
+    # Point the desktop entry and actions at the brew-managed wrapper
+    # without replacing their arguments.
     inreplace "data/org.frostyard.ChairLift.desktop",
-              /^Exec=.*/,
+              /^Exec=chairlift-wrapper(?=[ \t]|$)/,
               "Exec={{HOMEBREW_PREFIX}}/bin/chairlift-wrapper"
   end
 end
