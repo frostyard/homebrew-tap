@@ -14,7 +14,7 @@ file.
 
 | Path | What it is |
 | --- | --- |
-| [`Casks/`](Casks/) | The casks users install: `chairlift.rb` and `nsl.rb`. |
+| [`Casks/`](Casks/) | The casks users install: `chairlift.rb`, `lodge.rb` and `nsl.rb`. |
 | [`.github/workflows/bump.yml`](.github/workflows/bump.yml) | Daily run of `bump_casks.py`; it opens 1 pull request per stale cask or formula and never pushes to the base branch. |
 | [`.github/workflows/tests.yml`](.github/workflows/tests.yml) | `brew test-bot` on a push to `main`, on every pull request, and on a `workflow_dispatch` that `bump_casks.py` starts on a bump branch. |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Runs `make ci` on every pull request, and on a `workflow_dispatch` that `bump_casks.py` starts on a bump branch. |
@@ -39,6 +39,13 @@ file.
   configuration instead. GoReleaser logs a refused pull request (HTTP 422)
   only as a warning, so after an `nsl` release, check that its pull request
   is open here.
+- **`Casks/lodge.rb` comes from `frostyard/lodge`** the same way: GoReleaser
+  in that repository opens 1 pull request from a `bump/lodge-<version>` branch
+  on each release
+  ([lodge ADR-0018](https://github.com/frostyard/lodge/blob/main/docs/adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)).
+  The same rules hold: never edit the file by hand, change `lodge`'s release
+  configuration instead, and check after a release that the pull request is
+  open here.
 - **`bump.yml` writes every other `Casks/*.rb` and `Formula/*.rb`.** The
   scheduled run of `.github/scripts/bump_casks.py` pushes a
   `bump/<item>-<version>` branch and opens 1 pull request into `main`; it
@@ -127,7 +134,9 @@ use the Python standard library only. `mise.toml` and `mise.lock` pin Python
 - **The casks track upstream releases.** [`Casks/chairlift.rb`](Casks/chairlift.rb)
   names the version, release asset and sha256 of a `frostyard/chairlift`
   release; `bump.yml` updates it. [`Casks/nsl.rb`](Casks/nsl.rb) is generated
-  by `frostyard/nsl`'s GoReleaser on a release and is never edited by hand.
+  by `frostyard/nsl`'s GoReleaser on a release, as
+  [`Casks/lodge.rb`](Casks/lodge.rb) is by `frostyard/lodge`'s, and neither is
+  edited by hand.
   The files are the source for the current versions; do not copy them here.
 - **Dependencies:** the Python scripts import only the standard library and
   call the `gh`, `brew` and `git` CLIs. Dependabot updates the pinned GitHub
