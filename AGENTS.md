@@ -45,7 +45,10 @@ file.
   ([lodge ADR-0018](https://github.com/frostyard/lodge/blob/main/docs/adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)).
   The same rules hold: never edit the file by hand, change `lodge`'s release
   configuration instead, and check after a release that the pull request is
-  open here.
+  open here. One exception: the v0.8.0 pull request carries a commit on top of
+  the generated file that changes only whitespace, because the file failed
+  `brew style`. The next release overwrites it; the lasting fix belongs in
+  `lodge`'s release configuration.
 - **`bump.yml` writes every other `Casks/*.rb` and `Formula/*.rb`.** The
   scheduled run of `.github/scripts/bump_casks.py` pushes a
   `bump/<item>-<version>` branch and opens 1 pull request into `main`; it
@@ -136,7 +139,7 @@ use the Python standard library only. `mise.toml` and `mise.lock` pin Python
   release; `bump.yml` updates it. [`Casks/nsl.rb`](Casks/nsl.rb) is generated
   by `frostyard/nsl`'s GoReleaser on a release, as
   [`Casks/lodge.rb`](Casks/lodge.rb) is by `frostyard/lodge`'s, and neither is
-  edited by hand.
+  edited by hand (for the one exception, see "Who writes each path").
   The files are the source for the current versions; do not copy them here.
 - **Dependencies:** the Python scripts import only the standard library and
   call the `gh`, `brew` and `git` CLIs. Dependabot updates the pinned GitHub
