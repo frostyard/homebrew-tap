@@ -2,9 +2,9 @@ cask "chairlift" do
   arch arm: "arm64", intel: "amd64"
   os linux: "linux"
 
-  version "0.23.0"
-  sha256 arm64_linux:  "2caf483445fa2e4ea71c3110dff05fde5f22872a1c94e0b7a766a8f75993aee3",
-         x86_64_linux: "5e5468f0e799b7d432d01b1727376ce3fac3744493d683ecbc2aeaf7c656ec87"
+  version "0.24.0"
+  sha256 arm64_linux:  "8c0fc11591ef0a8f352013beef7503e7284dee92659baa87ef24dc42c889ac43",
+         x86_64_linux: "0724a3151c4b0bd4f97d928d200cccc28cbee308cc52796e02ff3d160285e09e"
 
   url "https://github.com/frostyard/chairlift/releases/download/v#{version}/chairlift_#{version}_linux_#{arch}.tar.gz"
   name "Snow Manager"
